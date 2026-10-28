@@ -5,14 +5,19 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "node --test"
+    "dev": "npm run build:pages && node --watch server.js",
+    "test": "node --test",
+    "build:pages": "node build-pages.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "buffer": "^6.0.3",
     "express": "^4.21.2",
     "jpeg-js": "^0.4.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
   }
 }

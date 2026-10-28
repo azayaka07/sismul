@@ -72,7 +72,7 @@ function makeFrame(text) {
 }
 
 function decodeJpeg(input) {
-  if (!Buffer.isBuffer(input) || input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
+  if (!(input instanceof Uint8Array) || input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
     throw new WatermarkError('Gambar tidak dapat dibaca sebagai JPEG.');
   }
 

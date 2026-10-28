@@ -1,6 +1,6 @@
 # InvisiMark
 
-Aplikasi watermark JPEG berbasis DCT dengan server Node.js dan antarmuka responsif untuk ponsel, tablet, serta desktop.
+Aplikasi watermark JPEG berbasis DCT dengan tampilan responsif untuk smartphone, tablet, dan laptop. Watermark disisipkan dan dideteksi langsung di browser menggunakan Web Worker; gambar tidak dikirim ke server.
 
 ## Menjalankan secara lokal
 
@@ -9,27 +9,24 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Buka URL yang ditampilkan server di browser. Jika port `3000` sedang dipakai, pilih port lain:
-
-```powershell
-$env:PORT = "3001"
-npm.cmd run dev
-```
+Buka `http://localhost:3000`. Perintah dev membuat bundle Web Worker sebelum menjalankan server lokal.
 
 Jalankan pengujian dengan `npm.cmd test`.
 
-## Deploy ke Render
+## Deploy ke Cloudflare Pages melalui Dashboard
 
-Repository ini sudah menyertakan [render.yaml](./render.yaml) untuk mengatur build, server Node.js, dan health check.
+Pastikan perubahan proyek sudah di-commit dan di-push ke repository GitHub.
 
-1. Unggah proyek ke repository GitHub. Jangan sertakan folder `node_modules`.
-2. Buat akun di Render dan hubungkan akun GitHub Anda.
-3. Di Render, pilih **New + → Blueprint**, lalu pilih repository proyek ini.
-4. Pastikan konfigurasi layanan yang ditemukan bernama `invisimark`, lalu buat layanan.
-5. Setelah proses deploy berhasil, buka URL `.onrender.com` yang diberikan Render. Bagikan URL tersebut agar dapat dibuka dari smartphone, tablet, dan laptop.
+1. Masuk ke Cloudflare Dashboard dan buka **Workers & Pages**.
+2. Pilih **Create application → Pages → Connect to Git**.
+3. Hubungkan GitHub jika diminta, lalu pilih repository InvisiMark dan branch produksi, biasanya `main`.
+4. Pada pengaturan build, pilih **Framework preset: None**.
+5. Isi **Build command** dengan `npm run build:pages`.
+6. Isi **Build output directory** dengan `dist`, lalu buat proyek Pages.
+7. Setelah status deployment berhasil, buka alamat `*.pages.dev` yang diberikan Cloudflare.
 
-Setiap push ke branch yang terhubung akan memicu deploy baru. Jika menggunakan layanan gratis, layanan dapat tertidur setelah tidak digunakan dan permintaan pertama berikutnya mungkin perlu menunggu server aktif kembali.
+Setiap push ke branch yang dipilih akan memicu deployment baru. Untuk menggunakan domain sendiri, buka proyek Pages → **Custom domains** → tambahkan domain yang sudah dikelola di Cloudflare, lalu ikuti petunjuk DNS yang ditampilkan dashboard.
 
-## Privasi gambar
+## Privasi dan batas perangkat
 
-Saat menggunakan fitur sisipkan atau deteksi, gambar dikirim ke server untuk diproses dan tidak disimpan oleh aplikasi. Saat aplikasi sudah dipublikasikan, pemrosesan berlangsung di server Render, bukan hanya di perangkat pengguna. Jangan unggah gambar sensitif jika Anda belum meninjau kebijakan privasi dan batas penggunaan hosting.
+Pemrosesan dilakukan di perangkat pengguna, termasuk setelah situs dipublikasikan. Gambar tidak diunggah atau disimpan oleh server. JPEG hasil sisipan dapat diunduh setelah proses selesai. Batas resolusi saat ini adalah 25 megapiksel agar pemakaian memori tetap terkontrol.

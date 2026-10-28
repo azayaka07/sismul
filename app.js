@@ -23,6 +23,7 @@ const apiStatus = document.querySelector('#api-status');
 const apiStatusText = document.querySelector('#api-status-text');
 
 const maxFileSize = 20 * 1024 * 1024;
+const maxImagePixels = 25_000_000;
 let selectedFile = null;
 let previewUrl = null;
 let resultUrl = null;
@@ -42,6 +43,9 @@ function updateAction() {
   const ready = Boolean(selectedFile) && (currentMode === 'extract' || hasText);
   processButton.disabled = isProcessing || !ready;
   processButton.setAttribute('aria-busy', String(isProcessing));
+  imageInput.disabled = isProcessing;
+  document.querySelector('#remove-file').disabled = isProcessing;
+  for (const tab of tabs) tab.disabled = isProcessing;
   processLabel.textContent = isProcessing
     ? 'Sedang memproses…'
     : currentMode === 'embed' ? 'Sisipkan watermark' : 'Deteksi watermark';
@@ -53,7 +57,7 @@ function updateAction() {
   } else if (currentMode === 'embed' && !hasText) {
     actionHint.textContent = 'Isi teks watermark untuk melanjutkan.';
   } else {
-    actionHint.textContent = 'Gambar diproses sementara dan tidak disimpan.';
+    actionHint.textContent = 'Pemrosesan tetap di perangkat Anda.';
   }
 }
 
@@ -147,9 +151,9 @@ function setMode(mode) {
 
 function toJpeg(file) {
   return createImageBitmap(file).then((bitmap) => {
-    if (bitmap.width * bitmap.height > 25_000_000) {
+    if (bitmap.width * bitmap.height > maxImagePixels) {
       bitmap.close();
-      throw new Error('Resolusi gambar melebihi batas 25 megapiksel.');
+      throw new Error('Resolusi gambar melebihi batas 25 megapiksel untuk pemrosesan di perangkat.');
     }
 
     const canvas = document.createElement('canvas');
@@ -181,48 +185,25 @@ function toJpeg(file) {
   });
 }
 
-function blobToBase64(blob) {
+function runWatermarkWorker(mode, image, text, strength) {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener('load', () => {
-      if (typeof reader.result !== 'string') {
-        reject(new Error('Gambar gagal dibaca.'));
+    const worker = new Worker('/watermark-worker.js');
+    const id = crypto.randomUUID();
+    worker.addEventListener('message', ({ data }) => {
+      if (data.id !== id) return;
+      worker.terminate();
+      if (data.error) {
+        reject(new Error(data.error));
         return;
       }
-      resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      resolve(data.result);
     });
-    reader.addEventListener('error', () => reject(new Error('Gambar gagal dibaca.')));
-    reader.readAsDataURL(blob);
+    worker.addEventListener('error', (event) => {
+      worker.terminate();
+      reject(new Error(event.message || 'Pemrosesan gambar gagal di perangkat ini.'));
+    });
+    worker.postMessage({ id, mode, image, text, strength }, [image]);
   });
-}
-
-async function postImage(endpoint, blob, payload = {}) {
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, image: await blobToBase64(blob) }),
-    });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      apiStatus.classList.add('offline');
-      apiStatus.classList.remove('online');
-      apiStatusText.textContent = 'Server offline';
-      throw new Error('Server tidak dapat dijangkau. Buka aplikasi dari alamat server yang aktif dan pastikan terminal npm.cmd run dev tetap berjalan.');
-    }
-    throw error;
-  }
-
-  if (!response.ok) {
-    const contentType = response.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const error = await response.json();
-      throw new Error(error.error || 'Gambar gagal diproses.');
-    }
-    throw new Error('Endpoint watermark tidak tersedia. Restart server dengan npm.cmd run dev.');
-  }
-  return response;
 }
 
 function displayDetectionResult(result) {
@@ -257,27 +238,28 @@ function displayDetectionResult(result) {
   resultPlaceholder.replaceChildren(icon, message, text);
 }
 
-async function processImage() {
+async function processImage(mode) {
   const jpegImage = await toJpeg(selectedFile);
-  if (currentMode === 'extract') {
-    const response = await postImage('/api/watermark/extract', jpegImage);
-    displayDetectionResult(await response.json());
-    actionHint.textContent = 'Deteksi selesai. Gambar tidak disimpan.';
-    return;
+  const image = await jpegImage.arrayBuffer();
+  if (mode === 'extract') {
+    const result = await runWatermarkWorker('extract', image);
+    displayDetectionResult(result);
+    return 'Deteksi selesai. Gambar tetap di perangkat Anda.';
   }
 
-  const response = await postImage('/api/watermark/embed', jpegImage, {
-    text: watermarkInput.value.trim(),
-    strength: Number(strengthInput.value),
-  });
-  const output = await response.blob();
+  const output = await runWatermarkWorker(
+    'embed',
+    image,
+    watermarkInput.value.trim(),
+    Number(strengthInput.value),
+  );
   if (resultUrl) URL.revokeObjectURL(resultUrl);
-  resultUrl = URL.createObjectURL(output);
+  resultUrl = URL.createObjectURL(new Blob([output], { type: 'image/jpeg' }));
   const filename = selectedFile.name.replace(/\.[^.]+$/, '') || 'gambar';
   downloadLink.href = resultUrl;
   downloadLink.download = `${filename}-watermarked.jpg`;
   downloadLink.hidden = false;
-  actionHint.textContent = 'Watermark berhasil disisipkan. Unduh gambar JPEG hasilnya.';
+  return 'Watermark berhasil disisipkan di perangkat. Unduh gambar JPEG hasilnya.';
 }
 
 imageInput.addEventListener('change', () => setSelectedFile(imageInput.files[0]));
@@ -336,33 +318,21 @@ processButton.addEventListener('click', async () => {
   isProcessing = true;
   updateAction();
 
+  let successMessage;
   try {
-    await processImage();
+    successMessage = await processImage(currentMode);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Terjadi kesalahan saat memproses gambar.';
     showToast(message);
-    updateAction();
   } finally {
     isProcessing = false;
     updateAction();
+    if (successMessage) actionHint.textContent = successMessage;
   }
 });
 
-fetch('/api/health')
-  .then((response) => {
-    if (!response.ok) throw new Error(`Health check failed with status ${response.status}`);
-    return response.json();
-  })
-  .then(() => {
-    apiStatus.classList.add('online');
-    apiStatus.classList.remove('offline');
-    apiStatusText.textContent = 'Server terhubung';
-  })
-  .catch(() => {
-    apiStatus.classList.add('offline');
-    apiStatus.classList.remove('online');
-    apiStatusText.textContent = 'Server offline';
-  });
+apiStatus.classList.add('online');
+apiStatusText.textContent = 'Proses di perangkat';
 
 window.addEventListener('beforeunload', () => {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
