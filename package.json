@@ -7,7 +7,9 @@
     "start": "node server.js",
     "dev": "npm run build:pages && node --watch server.js",
     "test": "node --test",
-    "build:pages": "node build-pages.js"
+    "build:pages": "node build-pages.js",
+    "deploy": "npm run build:pages && wrangler deploy",
+    "preview": "npm run build:pages && wrangler dev"
   },
   "engines": {
     "node": ">=18"
@@ -18,6 +20,7 @@
     "jpeg-js": "^0.4.4"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "wrangler": "^4.154.0"
   }
 }
