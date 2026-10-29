@@ -149,39 +149,72 @@ function setMode(mode) {
   updateAction();
 }
 
-function toJpeg(file) {
-  return createImageBitmap(file).then((bitmap) => {
-    if (bitmap.width * bitmap.height > maxImagePixels) {
-      bitmap.close();
-      throw new Error('Resolusi gambar melebihi batas 25 megapiksel untuk pemrosesan di perangkat.');
+async function decodeImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(file);
+    } catch {
+      // Some mobile browsers can display an image but fail to decode it as an ImageBitmap.
     }
+  }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      bitmap.close();
-      throw new Error('Browser tidak dapat menyiapkan gambar untuk diproses.');
-    }
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-
-    return new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        canvas.width = 0;
-        canvas.height = 0;
-        if (!blob) {
-          reject(new Error('Gambar tidak dapat dikonversi ke format JPEG.'));
-          return;
-        }
-        if (blob.size > maxFileSize) {
-          reject(new Error('Ukuran gambar setelah konversi melebihi batas 20 MB.'));
-          return;
-        }
-        resolve(blob);
-      }, 'image/jpeg', 0.96);
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error(
+        'Browser tidak dapat membaca gambar. Coba simpan ulang sebagai JPEG standar lalu unggah lagi.',
+      ));
+      image.src = objectUrl;
     });
+    return image;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function toJpeg(file) {
+  const image = await decodeImage(file);
+  const width = image.width || image.naturalWidth;
+  const height = image.height || image.naturalHeight;
+  const closeImage = () => {
+    if (typeof image.close === 'function') image.close();
+  };
+
+  if (width * height > maxImagePixels) {
+    closeImage();
+    throw new Error('Resolusi gambar melebihi batas 25 megapiksel untuk pemrosesan di perangkat.');
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    closeImage();
+    throw new Error('Browser tidak dapat menyiapkan gambar untuk diproses.');
+  }
+  try {
+    context.drawImage(image, 0, 0);
+  } finally {
+    closeImage();
+  }
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      canvas.width = 0;
+      canvas.height = 0;
+      if (!blob) {
+        reject(new Error('Gambar tidak dapat dikonversi ke format JPEG.'));
+        return;
+      }
+      if (blob.size > maxFileSize) {
+        reject(new Error('Ukuran gambar setelah konversi melebihi batas 20 MB.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/jpeg', 0.96);
   });
 }
 
