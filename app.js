@@ -88,6 +88,8 @@ function clearSelectedFile() {
   dropzone.hidden = false;
   fileCard.hidden = true;
   fileThumbnail.replaceChildren();
+  fileName.textContent = '';
+  fileMeta.textContent = '';
   clearResult();
   if (previewUrl) {
     URL.revokeObjectURL(previewUrl);
