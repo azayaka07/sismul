@@ -128,6 +128,7 @@ function setSelectedFile(file) {
 }
 
 function setMode(mode) {
+  if (mode !== currentMode) clearSelectedFile();
   currentMode = mode;
   const isEmbed = mode === 'embed';
 
