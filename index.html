@@ -7,6 +7,7 @@
     <meta name="description" content="Sisipkan dan deteksi watermark tak kasatmata pada gambar JPEG.">
     <title>InvisiMark — Watermark gambar</title>
     <link rel="stylesheet" href="style.css">
+    <script src="analysis.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -136,6 +137,23 @@
                   <span class="result-placeholder-icon" aria-hidden="true">⌕</span>
                   <span>Hasil deteksi akan muncul di sini</span>
                 </div>
+
+                <div id="cert-actions" hidden>
+                  <button class="primary-button" id="cert-button" type="button">Buat sertifikat bukti</button>
+                </div>
+                <div id="cert-panel" hidden>
+                  <div class="cert-meta">
+                    <span class="cert-label">Hash berkas asli:</span>
+                    <span id="cert-hash-value" class="hash-value"></span>
+                    <button class="icon-button" id="copy-cert-hash" type="button" aria-label="Salin hash sertifikat" title="Salin hash">
+                      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="6" y="6" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M6 6v3h3M12 12v-3h-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+                  <div class="cert-wrap">
+                    <canvas id="cert-canvas"></canvas>
+                  </div>
+                  <a class="download-link" id="cert-download" hidden download>Unduh sertifikat PNG</a>
+                </div>
               </div>
 
               <div class="action-area">
@@ -147,6 +165,52 @@
                   <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 14v3h12v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   Unduh gambar ber-watermark
                 </a>
+                <div id="result-hash-area" hidden class="hash-area">
+                  <span class="hash-label">SHA-256 berkas hasil:</span>
+                  <span id="result-hash-value" class="hash-value"></span>
+                  <button class="icon-button" id="copy-result-hash" type="button" aria-label="Salin hash berkas hasil" title="Salin hash">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="6" y="6" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M6 6v3h3M12 12v-3h-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                  </button>
+                  <p class="hash-note">Simpan hash ini sebagai catatan kepemilikan.</p>
+                </div>
+
+                <div class="compare-panel" id="compare-panel" hidden>
+                  <h3 class="compare-heading">Bandingkan hasil</h3>
+                  <div class="compare-tabs" role="tablist" aria-label="Mode bandingkan">
+                    <button class="compare-tab active" id="compare-tab-slide" type="button" role="tab" aria-selected="true" data-mode="slide">Geser</button>
+                    <button class="compare-tab" id="compare-tab-diff" type="button" role="tab" aria-selected="false" data-mode="diff">Peta selisih</button>
+                  </div>
+
+                  <div id="compare-slide-view">
+                    <div class="compare-slide-frame">
+                      <img id="compare-img-original" class="compare-img" alt="Gambar asli">
+                      <img id="compare-img-result" class="compare-img compare-img-result" alt="Gambar ber-watermark">
+                      <input type="range" id="compare-slider" min="0" max="100" value="50" class="compare-slider" aria-label="Geser bandingkan gambar asli dan ber-watermark">
+                      <span id="compare-label-original" class="compare-label compare-label-original">Asli</span>
+                      <span id="compare-label-result" class="compare-label compare-label-result">Berwatermark</span>
+                    </div>
+                  </div>
+
+                  <div id="compare-diff-view" hidden>
+                    <canvas id="diff-canvas" class="diff-canvas" aria-label="Peta selisih piksel asli versus hasil"></canvas>
+                    <div class="diff-controls">
+                      <span class="diff-control-label">Perkuat:</span>
+                      <button class="diff-control active" data-gain="1" type="button">1×</button>
+                      <button class="diff-control" data-gain="10" type="button">10×</button>
+                      <button class="diff-control" data-gain="30" type="button">30×</button>
+                      <span class="diff-control-label">Skala:</span>
+                      <button class="diff-control active" data-scale="grayscale" type="button">Grayscale</button>
+                      <button class="diff-control" data-scale="color" type="button">Warna</button>
+                    </div>
+                  </div>
+
+                  <div class="compare-metrics">
+                    <div class="compare-metric"><span id="metric-psnr" class="compare-metric-value">–</span><span class="compare-metric-unit">PSNR (dB)</span></div>
+                    <div class="compare-metric"><span id="metric-changed" class="compare-metric-value">–</span><span class="compare-metric-unit">Piksel berubah</span></div>
+                  </div>
+                  <p id="compare-note" class="compare-note"></p>
+                </div>
+
                 <p class="action-hint" id="action-hint">Pilih gambar dan isi teks watermark untuk melanjutkan.</p>
               </div>
             </section>

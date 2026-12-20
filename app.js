@@ -22,14 +22,53 @@ const settingsSubtitle = document.querySelector('#settings-subtitle');
 const apiStatus = document.querySelector('#api-status');
 const apiStatusText = document.querySelector('#api-status-text');
 
+// Fitur A: panel bandingkan hasil
+const comparePanel = document.querySelector('#compare-panel');
+const compareTabSlide = document.querySelector('#compare-tab-slide');
+const compareTabDiff = document.querySelector('#compare-tab-diff');
+const compareSlideView = document.querySelector('#compare-slide-view');
+const compareDiffView = document.querySelector('#compare-diff-view');
+const compareSlider = document.querySelector('#compare-slider');
+const compareImgOriginal = document.querySelector('#compare-img-original');
+const compareImgResult = document.querySelector('#compare-img-result');
+const compareSlideFrame = document.querySelector('.compare-slide-frame');
+const metricPsnr = document.querySelector('#metric-psnr');
+const metricChanged = document.querySelector('#metric-changed');
+const compareNote = document.querySelector('#compare-note');
+const diffCanvas = document.querySelector('#diff-canvas');
+const diffControls = [...document.querySelectorAll('.diff-control')];
+
+// Fitur B: sertifikat dan hash
+const certActions = document.querySelector('#cert-actions');
+const certButton = document.querySelector('#cert-button');
+const certPanel = document.querySelector('#cert-panel');
+const certHashValue = document.querySelector('#cert-hash-value');
+const certCanvas = document.querySelector('#cert-canvas');
+const certDownload = document.querySelector('#cert-download');
+const copyCertHash = document.querySelector('#copy-cert-hash');
+
+// Fitur B: hash berkas hasil sisipan
+const resultHashArea = document.querySelector('#result-hash-area');
+const resultHashValue = document.querySelector('#result-hash-value');
+const copyResultHash = document.querySelector('#copy-result-hash');
+
 const maxFileSize = 20 * 1024 * 1024;
 const maxImagePixels = 25_000_000;
 let selectedFile = null;
 let previewUrl = null;
 let resultUrl = null;
+let resultBlob = null;
+let certBlobUrl = null;
 let currentMode = 'embed';
 let isProcessing = false;
 let toastTimeout;
+
+// Sertifikat (diisi saat deteksi valid)
+let certText = '';
+let certConfidence = 0;
+let certFileName = '';
+let certWidth = 0;
+let certHeight = 0;
 
 function showToast(message) {
   toast.textContent = message;
@@ -51,7 +90,7 @@ function updateAction() {
     : currentMode === 'embed' ? 'Sisipkan watermark' : 'Deteksi watermark';
 
   if (isProcessing) {
-    actionHint.textContent = 'Gambar sedang diproses oleh server lokal.';
+    actionHint.textContent = 'Gambar sedang diproses di perangkat Anda.';
   } else if (!selectedFile) {
     actionHint.textContent = 'Pilih gambar untuk melanjutkan.';
   } else if (currentMode === 'embed' && !hasText) {
@@ -77,9 +116,30 @@ function clearResult() {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
   }
+  if (certBlobUrl) {
+    URL.revokeObjectURL(certBlobUrl);
+    certBlobUrl = null;
+  }
+  if (resultBlob) {
+    resultBlob = null;
+  }
   downloadLink.hidden = true;
   downloadLink.removeAttribute('href');
   resetDetectionResult();
+  certActions.hidden = true;
+  certPanel.hidden = true;
+  certText = '';
+  certConfidence = 0;
+  certFileName = '';
+  certWidth = 0;
+  certHeight = 0;
+  resultHashArea.hidden = true;
+  resultHashValue.textContent = '';
+  comparePanel.hidden = true;
+  metricPsnr.textContent = '–';
+  metricChanged.textContent = '–';
+  compareNote.textContent = '';
+  diffCanvas.getContext('2d').clearRect(0, 0, diffCanvas.width, diffCanvas.height);
 }
 
 function clearSelectedFile() {
@@ -149,6 +209,7 @@ function setMode(mode) {
     : 'Pilih gambar yang ingin diperiksa.';
   processLabel.textContent = isEmbed ? 'Sisipkan watermark' : 'Deteksi watermark';
   downloadLink.hidden = isEmbed || !resultUrl;
+  comparePanel.hidden = true;
   updateAction();
 }
 
@@ -242,6 +303,40 @@ function runWatermarkWorker(mode, image, text, strength) {
   });
 }
 
+function confidenceTier(confidence) {
+  const pct = Math.round((confidence ?? 0) * 100);
+  return pct >= 90 ? 'Tinggi' : pct >= 70 ? 'Sedang' : 'Rendah';
+}
+
+function buildConfidenceBlock(confidence) {
+  const pct = Math.round((confidence ?? 0) * 100);
+  const tier = confidenceTier(confidence);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'result-confidence';
+
+  const label = document.createElement('span');
+  label.className = 'result-confidence-label';
+  label.textContent = 'Keyakinan: ';
+  const value = document.createElement('span');
+  value.className = 'result-confidence-value';
+  value.textContent = `${pct}%`;
+  label.appendChild(value);
+
+  const track = document.createElement('div');
+  track.className = 'result-confidence-track';
+  const fill = document.createElement('span');
+  fill.className = 'result-confidence-fill';
+  fill.style.width = `${pct}%`;
+  track.appendChild(fill);
+
+  const tierEl = document.createElement('span');
+  tierEl.className = 'result-confidence-tier';
+  tierEl.textContent = `Tingkat keyakinan: ${tier}`;
+
+  wrapper.append(label, track, tierEl);
+  return wrapper;
+}
+
 function displayDetectionResult(result) {
   const icon = document.createElement('span');
   icon.className = 'result-placeholder-icon';
@@ -254,6 +349,8 @@ function displayDetectionResult(result) {
     icon.textContent = '–';
     message.textContent = 'Watermark tidak ditemukan.';
     resultPlaceholder.replaceChildren(icon, message);
+    certActions.hidden = true;
+    certPanel.hidden = true;
     return;
   }
 
@@ -261,7 +358,12 @@ function displayDetectionResult(result) {
     resultPlaceholder.className = 'result-placeholder result-warning';
     icon.textContent = '!';
     message.textContent = 'Watermark terdeteksi, tetapi teksnya rusak atau tidak utuh.';
-    resultPlaceholder.replaceChildren(icon, message);
+    const hint = document.createElement('span');
+    hint.className = 'result-hint';
+    hint.textContent = 'Gambar mungkin telah dikompres, diubah ukurannya, atau dicrop setelah watermark disisipkan.';
+    resultPlaceholder.replaceChildren(icon, message, hint, buildConfidenceBlock(result.confidence));
+    certActions.hidden = true;
+    certPanel.hidden = true;
     return;
   }
 
@@ -271,7 +373,20 @@ function displayDetectionResult(result) {
   const text = document.createElement('span');
   text.className = 'result-text';
   text.textContent = result.text;
-  resultPlaceholder.replaceChildren(icon, message, text);
+  resultPlaceholder.replaceChildren(icon, message, text, buildConfidenceBlock(result.confidence));
+
+  certText = result.text;
+  certConfidence = Number.isFinite(result.confidence) ? result.confidence : 0;
+  certActions.hidden = false;
+  certPanel.hidden = true;
+}
+
+async function hashBytes(bytes) {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Web Crypto tidak tersedia pada koneksi ini.');
+  }
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Analysis.toHex(hash);
 }
 
 async function processImage(mode) {
@@ -290,12 +405,251 @@ async function processImage(mode) {
     Number(strengthInput.value),
   );
   if (resultUrl) URL.revokeObjectURL(resultUrl);
-  resultUrl = URL.createObjectURL(new Blob([output], { type: 'image/jpeg' }));
+  resultBlob = new Blob([output], { type: 'image/jpeg' });
+  resultUrl = URL.createObjectURL(resultBlob);
   const filename = selectedFile.name.replace(/\.[^.]+$/, '') || 'gambar';
   downloadLink.href = resultUrl;
   downloadLink.download = `${filename}-watermarked.jpg`;
   downloadLink.hidden = false;
+
+  let hashText = '';
+  try {
+    hashText = await hashBytes(output);
+    resultHashValue.textContent = hashText;
+    resultHashArea.hidden = false;
+  } catch (error) {
+    resultHashArea.hidden = true;
+    showToast('Gagal menghitung hash berkas hasil: ' + error.message);
+  }
+
+  certFileName = selectedFile.name;
   return 'Watermark berhasil disisipkan di perangkat. Unduh gambar JPEG hasilnya.';
+}
+
+function previewDimensions(width, height, maxSide = 1600) {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+async function imageLoaded(img) {
+  if (img.complete && img.naturalWidth) return;
+  if (img.complete && !img.naturalWidth) {
+    throw new Error('Gambar gagal dimuat.');
+  }
+  await new Promise((resolve, reject) => {
+    if (img.complete && img.naturalWidth) { resolve(); return; }
+    img.onload = resolve;
+    img.onerror = () => reject(new Error('Gambar gagal dimuat.'));
+  });
+}
+
+async function openCompare() {
+  if (!selectedFile || !resultBlob) return;
+  comparePanel.hidden = false;
+  compareTabSlide.classList.add('active');
+  compareTabDiff.classList.remove('active');
+  compareTabSlide.setAttribute('aria-selected', 'true');
+  compareTabDiff.setAttribute('aria-selected', 'false');
+  compareSlideView.hidden = false;
+  compareDiffView.hidden = true;
+  metricPsnr.textContent = '–';
+  metricChanged.textContent = '–';
+  compareNote.textContent = '';
+
+  compareImgOriginal.src = previewUrl;
+  compareImgResult.src = resultUrl;
+  try {
+    await Promise.all([imageLoaded(compareImgOriginal), imageLoaded(compareImgResult)]);
+  } catch {
+    compareNote.textContent = 'Gambar tidak dapat ditampilkan untuk perbandingan.';
+    return;
+  }
+
+  const ow = compareImgOriginal.naturalWidth || 800;
+  const oh = compareImgOriginal.naturalHeight || 600;
+  const { width, height } = previewDimensions(ow, oh);
+  const maxFrameW = window.innerWidth - 32;
+  const frameW = Math.min(width, maxFrameW);
+  compareSlideFrame.style.width = `${frameW}px`;
+  compareImgOriginal.style.width = '100%';
+  compareImgOriginal.style.height = '100%';
+  compareImgResult.style.width = '50%';
+  compareImgResult.style.height = '100%';
+
+  try {
+    const bmpA = await createImageBitmap(selectedFile);
+    const bmpB = await createImageBitmap(resultBlob);
+    const metrics = await computeCompareMetrics(bmpA, bmpB);
+    bmpA.close();
+    bmpB.close();
+    metricPsnr.textContent = metrics.psnr.equal
+      ? 'Tidak ada perbedaan'
+      : metrics.psnr.psnr.toFixed(2);
+    metricChanged.textContent = `${metrics.percent.toFixed(2)}%`;
+    compareNote.textContent = metrics.psnr.equal
+      ? 'Gambar asli dan hasil identik.'
+      : metrics.psnr.psnr >= 35
+        ? 'Di atas 35 dB perbedaan biasanya tidak terlihat oleh mata.'
+        : 'Perbedaan dapat terlihat tergantung kekuatan watermark.';
+  } catch (error) {
+    compareNote.textContent = 'Metrik tidak dapat dihitung: ' + error.message;
+  }
+
+  resetDiffPreview();
+}
+
+async function computeCompareMetrics(bmpA, bmpB) {
+  const width = bmpA.width;
+  const height = bmpA.height;
+  const stripCanvas = document.createElement('canvas');
+  const ctx = stripCanvas.getContext('2d');
+  const psnr = Analysis.createPsnrAccumulator();
+  let changed = 0;
+  let total = 0;
+  stripCanvas.width = width;
+  let stripHeight = Math.min(256, height);
+  stripCanvas.height = stripHeight;
+
+  for (let y = 0; y < height; y += 256) {
+    const h = Math.min(256, height - y);
+    stripCanvas.height = h;
+    ctx.drawImage(bmpA, 0, y, width, h, 0, 0, width, h);
+    const dataA = ctx.getImageData(0, 0, width, h).data;
+    ctx.drawImage(bmpB, 0, y, width, h, 0, 0, width, h);
+    const dataB = ctx.getImageData(0, 0, width, h).data;
+    psnr.add(dataA, dataB);
+    const counted = Analysis.countChangedPixels(dataA, dataB);
+    changed += counted.count;
+    total += counted.total;
+    if ((y / 256) % 4 === 0) {
+      await 0;
+    }
+  }
+
+  return {
+    psnr: psnr.result(),
+    changed,
+    total,
+    percent: total > 0 ? (changed / total) * 100 : 0,
+  };
+}
+
+function resetDiffPreview() {
+  const ctx = diffCanvas.getContext('2d');
+  ctx.clearRect(0, 0, diffCanvas.width, diffCanvas.height);
+  diffControls.forEach((c) => {
+    c.classList.toggle('active', c.dataset.gain === '10' || c.dataset.scale === 'gray');
+  });
+}
+
+async function drawDiffPreview() {
+  if (!selectedFile || !resultBlob) return;
+  compareImgOriginal.src = previewUrl;
+  compareImgResult.src = resultUrl;
+  try {
+    await Promise.all([imageLoaded(compareImgOriginal), imageLoaded(compareImgResult)]);
+  } catch {
+    return;
+  }
+
+  const ow = compareImgOriginal.naturalWidth || 800;
+  const oh = compareImgOriginal.naturalHeight || 600;
+  const { width, height } = previewDimensions(ow, oh);
+  // Fit both axes with one scale so the canvas keeps the image aspect ratio.
+  const maxCW = Math.max(1, window.innerWidth - 32);
+  const maxCH = Math.max(1, window.innerHeight - 320);
+  const scale = Math.min(1, maxCW / width, maxCH / height);
+  const cw = Math.max(1, Math.round(width * scale));
+  const ch = Math.max(1, Math.round(height * scale));
+  diffCanvas.width = cw;
+  diffCanvas.height = ch;
+  const ctx = diffCanvas.getContext('2d');
+  ctx.drawImage(compareImgOriginal, 0, 0, cw, ch);
+  const dataA = ctx.getImageData(0, 0, cw, ch).data;
+  ctx.drawImage(compareImgResult, 0, 0, cw, ch);
+  const dataB = ctx.getImageData(0, 0, cw, ch).data;
+
+  const activeGain = diffControls.find((c) => c.dataset.gain && c.classList.contains('active'));
+  const activeScale = diffControls.find((c) => c.dataset.scale && c.classList.contains('active'));
+  const gain = Number(activeGain ? activeGain.dataset.gain : 10);
+  const mode = activeScale ? activeScale.dataset.scale : 'grayscale';
+
+  const diff = Analysis.buildDiffMap(dataA, dataB, gain, mode);
+  const imageData = ctx.createImageData(cw, ch);
+  imageData.data.set(diff);
+  ctx.putImageData(imageData, 0, 0);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Hash disalin ke papan klip.');
+  } catch {
+    showToast('Gagal menyalin hash.');
+  }
+}
+
+function certDateTime() {
+  const now = new Date();
+  return `${now.toLocaleString('id-ID')} (${now.toISOString()})`;
+}
+
+async function createCertificate() {
+  if (!selectedFile || !certText) return;
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    showToast('Web Crypto tidak tersedia pada koneksi ini.');
+    return;
+  }
+  try {
+    const hash = Analysis.toHex(
+      await crypto.subtle.digest('SHA-256', await selectedFile.arrayBuffer()),
+    );
+    certHashValue.textContent = hash;
+    const data = Analysis.buildCertificateData({
+      text: certText,
+      confidence: certConfidence,
+      fileName: certFileName,
+      width: certWidth,
+      height: certHeight,
+      hash,
+      dateTime: certDateTime(),
+    });
+    drawCertificate(data);
+    certPanel.hidden = false;
+    certDownload.hidden = false;
+  } catch (error) {
+    showToast('Gagal membuat sertifikat: ' + error.message);
+  }
+}
+
+function drawCertificate(data) {
+  const ctx = certCanvas.getContext('2d');
+  certCanvas.width = data.width;
+  certCanvas.height = data.height;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, data.width, data.height);
+  ctx.textBaseline = 'middle';
+
+  for (const line of data.lines) {
+    ctx.font = `${line.bold ? 700 : 400} ${line.size}px ${line.mono ? 'monospace' : 'system-ui, Segoe UI, Arial, sans-serif'}`;
+    ctx.fillStyle = line.fill || '#18251f';
+    ctx.textAlign = line.align || 'left';
+    ctx.fillText(line.text, line.x, line.y);
+  }
+
+  if (certBlobUrl) {
+    URL.revokeObjectURL(certBlobUrl);
+    certBlobUrl = null;
+  }
+  certCanvas.toBlob((blob) => {
+    certBlobUrl = URL.createObjectURL(blob);
+    certDownload.href = certBlobUrl;
+    certDownload.download = `sertifikat-${certFileName.replace(/\.[^.]+$/, '') || 'gambar'}.png`;
+    certDownload.hidden = false;
+  });
 }
 
 imageInput.addEventListener('change', () => setSelectedFile(imageInput.files[0]));
@@ -357,6 +711,25 @@ processButton.addEventListener('click', async () => {
   let successMessage;
   try {
     successMessage = await processImage(currentMode);
+    if (currentMode === 'embed') {
+      certWidth = 0;
+      certHeight = 0;
+      const img = new Image();
+      img.src = resultUrl;
+      try {
+        await imageLoaded(img);
+        certWidth = img.naturalWidth || 800;
+        certHeight = img.naturalHeight || 600;
+      } catch {
+        certWidth = 800;
+        certHeight = 600;
+      }
+      try {
+        await openCompare();
+      } catch {
+        showToast('Panel perbandingan tidak dapat ditampilkan.');
+      }
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Terjadi kesalahan saat memproses gambar.';
     showToast(message);
@@ -367,12 +740,68 @@ processButton.addEventListener('click', async () => {
   }
 });
 
+certButton.addEventListener('click', () => {
+  createCertificate();
+});
+
+copyCertHash.addEventListener('click', () => {
+  copyText(certHashValue.textContent);
+});
+
+copyResultHash.addEventListener('click', () => {
+  copyText(resultHashValue.textContent);
+});
+
+certDownload.addEventListener('click', () => {
+  if (!certDownload.href) return;
+  const link = document.createElement('a');
+  link.href = certDownload.href;
+  link.download = certDownload.download;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+});
+
+compareTabSlide.addEventListener('click', () => {
+  compareTabSlide.classList.add('active');
+  compareTabDiff.classList.remove('active');
+  compareTabSlide.setAttribute('aria-selected', 'true');
+  compareTabDiff.setAttribute('aria-selected', 'false');
+  compareSlideView.hidden = false;
+  compareDiffView.hidden = true;
+  compareSlider.dispatchEvent(new Event('input'));
+});
+
+compareTabDiff.addEventListener('click', () => {
+  compareTabDiff.classList.add('active');
+  compareTabSlide.classList.remove('active');
+  compareTabDiff.setAttribute('aria-selected', 'true');
+  compareTabSlide.setAttribute('aria-selected', 'false');
+  compareSlideView.hidden = true;
+  compareDiffView.hidden = false;
+  drawDiffPreview();
+});
+
+compareSlider.addEventListener('input', () => {
+  compareImgResult.style.width = `${compareSlider.value}%`;
+});
+
+diffControls.forEach((control) => {
+  control.addEventListener('click', () => {
+    if (control.classList.contains('active')) return;
+    diffControls.forEach((c) => c.classList.remove('active'));
+    control.classList.add('active');
+    drawDiffPreview();
+  });
+});
+
 apiStatus.classList.add('online');
 apiStatusText.textContent = 'Proses di perangkat';
 
 window.addEventListener('beforeunload', () => {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   if (resultUrl) URL.revokeObjectURL(resultUrl);
+  if (certBlobUrl) URL.revokeObjectURL(certBlobUrl);
 });
 
 setMode(currentMode);

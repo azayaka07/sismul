@@ -9,7 +9,7 @@ async function build() {
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(output, { recursive: true });
 
-  for (const file of ['index.html', 'style.css', 'app.js']) {
+  for (const file of ['index.html', 'style.css', 'app.js', 'analysis.js']) {
     fs.copyFileSync(path.join(root, file), path.join(output, file));
   }
 

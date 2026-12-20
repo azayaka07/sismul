@@ -152,6 +152,7 @@ function getBit(bytes, bitIndex) {
 function readBits(image, bitCount, blocksWide) {
   const data = image.data;
   const bytes = new Uint8Array(Math.ceil(bitCount / 8));
+  const agreements = new Float32Array(bitCount);
   for (let bitIndex = 0; bitIndex < bitCount; bitIndex += 1) {
     let votesForOne = 0;
     for (let copy = 0; copy < repetition; copy += 1) {
@@ -163,8 +164,15 @@ function readBits(image, bitCount, blocksWide) {
     if (votesForOne >= Math.ceil(repetition / 2)) {
       bytes[Math.floor(bitIndex / 8)] |= 1 << (7 - (bitIndex % 8));
     }
+    agreements[bitIndex] = Math.max(votesForOne, repetition - votesForOne) / repetition;
   }
-  return bytes;
+  return { bytes, agreements };
+}
+
+function meanAgreement(agreements) {
+  let total = 0;
+  for (const value of agreements) total += value;
+  return total / agreements.length;
 }
 
 function embed(input, text, strength) {
@@ -203,37 +211,37 @@ function extract(input) {
   }
   const header = readBits(image, headerBitCount, blocksWide);
 
-  if (header[0] !== magic[0] || header[1] !== magic[1]) {
+  if (header.bytes[0] !== magic[0] || header.bytes[1] !== magic[1]) {
     return { detected: false };
   }
 
-  const payloadLength = (header[2] << 8) | header[3];
+  const payloadLength = (header.bytes[2] << 8) | header.bytes[3];
   if (payloadLength === 0 || payloadLength > maxMessageBytes) {
-    return { detected: true, valid: false };
+    return { detected: true, valid: false, confidence: meanAgreement(header.agreements) };
   }
 
   const frameLength = magic.length + 2 + payloadLength + 4;
   if (frameLength * 8 > maximumBits) {
-    return { detected: true, valid: false };
+    return { detected: true, valid: false, confidence: meanAgreement(header.agreements) };
   }
 
   const frame = readBits(image, frameLength * 8, blocksWide);
   const crcOffset = 4 + payloadLength;
   const expectedCrc = (
-    (frame[crcOffset] * 0x1000000)
-    + (frame[crcOffset + 1] << 16)
-    + (frame[crcOffset + 2] << 8)
-    + frame[crcOffset + 3]
+    (frame.bytes[crcOffset] * 0x1000000)
+    + (frame.bytes[crcOffset + 1] << 16)
+    + (frame.bytes[crcOffset + 2] << 8)
+    + frame.bytes[crcOffset + 3]
   ) >>> 0;
-  if (calculateCrc(frame.subarray(0, crcOffset)) !== expectedCrc) {
-    return { detected: true, valid: false };
+  if (calculateCrc(frame.bytes.subarray(0, crcOffset)) !== expectedCrc) {
+    return { detected: true, valid: false, confidence: meanAgreement(frame.agreements) };
   }
 
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.subarray(4, crcOffset));
-    return { detected: true, valid: true, text };
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.bytes.subarray(4, crcOffset));
+    return { detected: true, valid: true, text, confidence: meanAgreement(frame.agreements) };
   } catch {
-    return { detected: true, valid: false };
+    return { detected: true, valid: false, confidence: meanAgreement(frame.agreements) };
   }
 }
 

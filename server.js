@@ -19,6 +19,10 @@ app.get('/app.js', (req, res) => {
   res.sendFile(path.join(__dirname, 'app.js'));
 });
 
+app.get('/analysis.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'analysis.js'));
+});
+
 app.get('/watermark-worker.js', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'watermark-worker.js'));
 });
