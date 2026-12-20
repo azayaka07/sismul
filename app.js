@@ -645,11 +645,55 @@ function drawCertificate(data) {
     certBlobUrl = null;
   }
   certCanvas.toBlob((blob) => {
-    certBlobUrl = URL.createObjectURL(blob);
-    certDownload.href = certBlobUrl;
-    certDownload.download = `sertifikat-${certFileName.replace(/\.[^.]+$/, '') || 'gambar'}.png`;
-    certDownload.hidden = false;
+    if (!blob) {
+      showToast('Gagal menyiapkan berkas PDF sertifikat.');
+      return;
+    }
+    blob.arrayBuffer().then((jpegBuffer) => {
+      const pdfBlob = createCertificatePdf(new Uint8Array(jpegBuffer), data.width, data.height);
+      if (certBlobUrl) URL.revokeObjectURL(certBlobUrl);
+      certBlobUrl = URL.createObjectURL(pdfBlob);
+      certDownload.href = certBlobUrl;
+      certDownload.download = `sertifikat-${certFileName.replace(/\.[^.]+$/, '') || 'gambar'}.pdf`;
+      certDownload.hidden = false;
+    }).catch((error) => showToast('Gagal menyiapkan PDF: ' + error.message));
+  }, 'image/jpeg', 0.94);
+}
+
+function createCertificatePdf(jpegBytes, imageWidth, imageHeight) {
+  const encoder = new TextEncoder();
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const scale = Math.min((pageWidth - 56) / imageWidth, (pageHeight - 56) / imageHeight);
+  const drawWidth = imageWidth * scale;
+  const drawHeight = imageHeight * scale;
+  const x = (pageWidth - drawWidth) / 2;
+  const y = (pageHeight - drawHeight) / 2;
+  const content = encoder.encode(`q ${drawWidth.toFixed(2)} 0 0 ${drawHeight.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`);
+  const objects = [
+    encoder.encode('<< /Type /Catalog /Pages 2 0 R >>'),
+    encoder.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`),
+    [encoder.encode(`<< /Type /XObject /Subtype /Image /Width ${imageWidth} /Height ${imageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`), jpegBytes, encoder.encode('\nendstream')],
+    [encoder.encode(`<< /Length ${content.length} >>\nstream\n`), content, encoder.encode('\nendstream')],
+  ];
+  const chunks = [encoder.encode('%PDF-1.4\n')];
+  const offsets = [0];
+  let byteLength = chunks[0].length;
+  objects.forEach((object, index) => {
+    offsets.push(byteLength);
+    const parts = Array.isArray(object) ? object : [object];
+    const start = encoder.encode(`${index + 1} 0 obj\n`);
+    const end = encoder.encode('\nendobj\n');
+    chunks.push(start, ...parts, end);
+    byteLength += start.length + parts.reduce((total, part) => total + part.length, 0) + end.length;
   });
+  const xrefOffset = byteLength;
+  const xref = [`xref\n0 ${offsets.length}\n`, '0000000000 65535 f \n'];
+  for (let i = 1; i < offsets.length; i++) xref.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+  xref.push(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+  chunks.push(encoder.encode(xref.join('')));
+  return new Blob(chunks, { type: 'application/pdf' });
 }
 
 imageInput.addEventListener('change', () => setSelectedFile(imageInput.files[0]));
