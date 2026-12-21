@@ -1,8 +1,10 @@
+// PENGUJIAN: Buat JPEG contoh, lalu uji penyisipan dan deteksi melalui watermark.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const jpeg = require('jpeg-js');
 const { WatermarkError, embed, extract } = require('../watermark');
 
+// DATA UJI: Generator tekstur JPEG dan utilitas untuk menguji kasus berhasil/gagal.
 function createJpeg(width, height) {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {

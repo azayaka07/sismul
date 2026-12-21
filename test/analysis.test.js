@@ -1,7 +1,9 @@
+// PENGUJIAN: Uji fungsi pendukung yang dipakai app.js untuk perbandingan dan sertifikat.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Analysis = require('../analysis');
 
+// DATA UJI: Generator pasangan citra RGBA dengan nilai piksel yang terkontrol.
 function rgba(width, height, r, g, b) {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < data.length; i += 4) {
@@ -13,6 +15,7 @@ function rgba(width, height, r, g, b) {
   return data;
 }
 
+// SKENARIO: Periksa metrik PSNR, peta selisih, piksel berubah, hash, dan data sertifikat.
 test('computePsnr citra identik menghasilkan tak hingga', () => {
   const a = rgba(64, 64, 100, 150, 200);
   const result = Analysis.computePsnr(a, a);

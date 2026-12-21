@@ -1,3 +1,4 @@
+// DEPLOY: Wrangler menerbitkan isi dist yang dibuat oleh build-pages.js.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sismul",

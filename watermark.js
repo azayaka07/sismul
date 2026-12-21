@@ -1,3 +1,4 @@
+// ALUR 6/8: Modul inti yang dipanggil worker. Dekode JPEG menjadi piksel untuk membaca/menulis bit watermark di blok 8×8.
 const jpeg = require('jpeg-js');
 
 const blockSize = 8;
@@ -16,6 +17,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return crc >>> 0;
 });
 
+// ALUR 6A: Siapkan basis DCT dan jenis error yang dapat diteruskan ke antarmuka.
 class WatermarkError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -40,6 +42,7 @@ function createBasis(u, v) {
   return basis;
 }
 
+// ALUR 6B: Ubah teks menjadi byte, tambahkan header panjang dan CRC agar hasil deteksi bisa divalidasi.
 function calculateCrc(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -71,6 +74,7 @@ function makeFrame(text) {
   return frame;
 }
 
+// ALUR 6C: Validasi/dekode JPEG, lalu hitung perbedaan koefisien DCT tiap blok untuk mewakili bit.
 function decodeJpeg(input) {
   if (!(input instanceof Uint8Array) || input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
     throw new WatermarkError('Gambar tidak dapat dibaca sebagai JPEG.');
@@ -141,6 +145,7 @@ function getPairDifference(data, width, startX, startY, applyChanges, targetDiff
   return difference;
 }
 
+// ALUR 6D: Saat deteksi, baca beberapa salinan setiap bit dan ambil suara mayoritas.
 function getBlockCount(image) {
   return Math.floor(image.width / blockSize) * Math.floor(image.height / blockSize);
 }
@@ -175,7 +180,9 @@ function meanAgreement(agreements) {
   return total / agreements.length;
 }
 
+// ALUR SISIP: Ubah koefisien pasangan DCT sesuai bit dan kekuatan, kemudian enkode ulang sebagai JPEG.
 function embed(input, text, strength) {
+  // input: byte JPEG; image: piksel hasil decode; frame: teks + header + CRC dalam bentuk byte.
   const image = decodeJpeg(input);
   const frame = makeFrame(text);
   const bitCount = frame.length * 8;
@@ -184,6 +191,7 @@ function embed(input, text, strength) {
     throw new WatermarkError('Gambar terlalu kecil untuk teks ini. Pilih gambar lebih besar atau teks yang lebih singkat.', 422);
   }
 
+  // margin mengatur jarak koefisien DCT untuk bit 0/1; makin besar strength, makin mudah dideteksi.
   const margin = 4 + Math.round((strength / 100) * 24);
   for (let bitIndex = 0; bitIndex < bitCount; bitIndex += 1) {
     const targetDifference = getBit(frame, bitIndex) ? margin : -margin;
@@ -201,7 +209,9 @@ function embed(input, text, strength) {
   return jpeg.encode(image, 92).data;
 }
 
+// ALUR DETEKSI: Baca header/payload dari koefisien DCT, cek CRC, lalu kembalikan teks dan keyakinan.
 function extract(input) {
+  // input JPEG diubah jadi piksel, lalu bit dibaca kembali menjadi header, payload, dan CRC.
   const image = decodeJpeg(input);
   const blocksWide = Math.floor(image.width / blockSize);
   const maximumBits = Math.floor(getBlockCount(image) / repetition);
@@ -238,6 +248,7 @@ function extract(input) {
   }
 
   try {
+    // text adalah watermark hasil decode; confidence dihitung dari kesepakatan pembacaan bit berulang.
     const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.bytes.subarray(4, crcOffset));
     return { detected: true, valid: true, text, confidence: meanAgreement(frame.agreements) };
   } catch {
@@ -245,4 +256,5 @@ function extract(input) {
   }
 }
 
+// ALUR 6/8: Ekspor embed/extract agar watermark-worker.js, server.js, dan pengujian memakai logika yang sama.
 module.exports = { WatermarkError, embed, extract };

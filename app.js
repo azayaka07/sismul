@@ -1,3 +1,5 @@
+// ALUR 1/8: Hubungkan elemen UI dan simpan gambar, mode, serta hasil yang sedang aktif.
+// Elemen DOM disimpan sebagai variabel agar fungsi di bawah bisa membaca input dan memperbarui tampilan.
 const imageInput = document.querySelector('#image-input');
 const dropzone = document.querySelector('#dropzone');
 const fileCard = document.querySelector('#file-card');
@@ -52,10 +54,13 @@ const resultHashArea = document.querySelector('#result-hash-area');
 const resultHashValue = document.querySelector('#result-hash-value');
 const copyResultHash = document.querySelector('#copy-result-hash');
 
+// Batas untuk file unggahan/hasil konversi; ukuran dihitung dalam byte.
 const maxFileSize = 20 * 1024 * 1024;
 const maxImagePixels = 25_000_000;
+// selectedFile adalah objek File asli dari input; previewUrl hanya URL sementara untuk pratinjau.
 let selectedFile = null;
 let previewUrl = null;
+// resultUrl menunjuk ke Blob JPEG hasil sisip; Blob disimpan agar bisa dipakai lagi untuk perbandingan.
 let resultUrl = null;
 let resultBlob = null;
 let certBlobUrl = null;
@@ -63,13 +68,15 @@ let currentMode = 'embed';
 let isProcessing = false;
 let toastTimeout;
 
-// Sertifikat (diisi saat deteksi valid)
+// Data yang dipindahkan dari hasil deteksi valid ke proses pembuatan sertifikat.
 let certText = '';
 let certConfidence = 0;
 let certFileName = '';
+// Ukuran asli gambar, diisi setelah pratinjau gambar deteksi berhasil dimuat.
 let certWidth = 0;
 let certHeight = 0;
 
+// ALUR 2/8: Terima pilihan gambar dari input/dropzone, validasi format dan ukuran, lalu simpan sebagai selectedFile.
 function showToast(message) {
   toast.textContent = message;
   toast.classList.add('visible');
@@ -161,6 +168,8 @@ function clearSelectedFile() {
 function setSelectedFile(file) {
   if (!file) return;
 
+  // file adalah objek File dari input/dropzone; validasi type dan size terjadi sebelum disimpan.
+
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     clearSelectedFile();
     showToast('Format file tidak didukung. Pilih gambar JPEG, PNG, atau WEBP.');
@@ -175,7 +184,7 @@ function setSelectedFile(file) {
 
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   clearResult();
-  selectedFile = file;
+  selectedFile = file; // File asli tetap disimpan; konversi JPEG baru dilakukan saat tombol proses ditekan.
   previewUrl = URL.createObjectURL(file);
 
   const image = document.createElement('img');
@@ -213,7 +222,10 @@ function setMode(mode) {
   updateAction();
 }
 
+// ALUR 3/8: Decode gambar pilihan, gambar ulang di canvas, lalu ekspor JPEG kualitas 96 sebelum dikirim ke worker.
+// ALUR 3A: Baca berkas browser sebagai ImageBitmap; pakai elemen Image sebagai cadangan.
 async function decodeImage(file) {
+  // file masuk sebagai objek File; hasilnya ImageBitmap atau Image untuk dibaca canvas.
   if (typeof createImageBitmap === 'function') {
     try {
       return await createImageBitmap(file);
@@ -238,7 +250,9 @@ async function decodeImage(file) {
   }
 }
 
+// ALUR 3B: Batasi resolusi, konversi JPEG/PNG/WEBP ke JPEG, dan periksa ukuran hasil konversi.
 async function toJpeg(file) {
+  // image adalah hasil decode; width/height dipakai untuk batas piksel dan ukuran canvas.
   const image = await decodeImage(file);
   const width = image.width || image.naturalWidth;
   const height = image.height || image.naturalHeight;
@@ -251,6 +265,7 @@ async function toJpeg(file) {
     throw new Error('Resolusi gambar melebihi batas 25 megapiksel untuk pemrosesan di perangkat.');
   }
 
+  // canvas menampung piksel hasil decode. blob adalah JPEG terkompresi yang diteruskan ke worker.
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -282,10 +297,12 @@ async function toJpeg(file) {
   });
 }
 
+// ALUR 4/8: Kirim buffer JPEG dan parameter ke watermark-worker.js, lalu tunggu balasan worker.
 function runWatermarkWorker(mode, image, text, strength) {
+  // mode: 'embed'/'extract'; image: ArrayBuffer JPEG; text/strength dipakai saat sisip.
   return new Promise((resolve, reject) => {
     const worker = new Worker('/watermark-worker.js');
-    const id = crypto.randomUUID();
+    const id = crypto.randomUUID(); // ID mencocokkan balasan worker dengan permintaan ini.
     worker.addEventListener('message', ({ data }) => {
       if (data.id !== id) return;
       worker.terminate();
@@ -299,10 +316,12 @@ function runWatermarkWorker(mode, image, text, strength) {
       worker.terminate();
       reject(new Error(event.message || 'Pemrosesan gambar gagal di perangkat ini.'));
     });
+    // ArrayBuffer dipindahkan ke worker agar tidak perlu disalin di memori.
     worker.postMessage({ id, mode, image, text, strength }, [image]);
   });
 }
 
+// ALUR 7B: Ubah jawaban deteksi dari worker menjadi status/teks/keyakinan pada UI.
 function confidenceTier(confidence) {
   const pct = Math.round((confidence ?? 0) * 100);
   return pct >= 90 ? 'Tinggi' : pct >= 70 ? 'Sedang' : 'Rendah';
@@ -381,6 +400,7 @@ function displayDetectionResult(result) {
   certPanel.hidden = true;
 }
 
+// ALUR 3–4/8: processImage mengonversi berkas ke JPEG lalu mengirimkannya ke worker untuk sisip/deteksi.
 async function hashBytes(bytes) {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto tidak tersedia pada koneksi ini.');
@@ -390,14 +410,19 @@ async function hashBytes(bytes) {
 }
 
 async function processImage(mode) {
+  // ALUR DETEKSI: worker mengembalikan hasil; displayDetectionResult menampilkannya.
   const jpegImage = await toJpeg(selectedFile);
+  // jpegImage adalah Blob JPEG; image adalah ArrayBuffer byte JPEG yang dikirim ke worker.
   const image = await jpegImage.arrayBuffer();
   if (mode === 'extract') {
+    // result berisi objek deteksi: detected, valid, text, dan confidence.
     const result = await runWatermarkWorker('extract', image);
     displayDetectionResult(result);
     return 'Deteksi selesai. Gambar tetap di perangkat Anda.';
   }
 
+  // ALUR SISIP: worker mengembalikan byte JPEG ber-watermark setelah menerima JPEG, teks, dan kekuatan.
+  // output adalah ArrayBuffer JPEG baru setelah watermark disisipkan.
   const output = await runWatermarkWorker(
     'embed',
     image,
@@ -405,6 +430,7 @@ async function processImage(mode) {
     Number(strengthInput.value),
   );
   if (resultUrl) URL.revokeObjectURL(resultUrl);
+  // Bungkus byte output menjadi Blob agar bisa ditampilkan, dibandingkan, dan diunduh.
   resultBlob = new Blob([output], { type: 'image/jpeg' });
   resultUrl = URL.createObjectURL(resultBlob);
   const filename = selectedFile.name.replace(/\.[^.]+$/, '') || 'gambar';
@@ -426,6 +452,7 @@ async function processImage(mode) {
   return 'Watermark berhasil disisipkan di perangkat. Unduh gambar JPEG hasilnya.';
 }
 
+// ALUR 8/8: Siapkan tautan unduhan dan hash hasil; perbandingan memakai Analysis dari analysis.js.
 function previewDimensions(width, height, maxSide = 1600) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
   return {
@@ -583,6 +610,7 @@ async function drawDiffPreview() {
   ctx.putImageData(imageData, 0, 0);
 }
 
+// ALUR SERTIFIKAT: Dari deteksi valid, susun data/hash lalu gambar sertifikat dan hasilkan PDF di browser.
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -604,10 +632,12 @@ async function createCertificate() {
     return;
   }
   try {
+    // Hash dihitung dari file asli yang dipilih, bukan dari JPEG hasil konversi worker.
     const hash = Analysis.toHex(
       await crypto.subtle.digest('SHA-256', await selectedFile.arrayBuffer()),
     );
     certHashValue.textContent = hash;
+    // data berisi ukuran halaman dan daftar teks/posisi untuk digambar di canvas.
     const data = Analysis.buildCertificateData({
       text: certText,
       confidence: certConfidence,
@@ -626,6 +656,7 @@ async function createCertificate() {
 }
 
 function drawCertificate(data) {
+  // data.lines adalah konten sertifikat; canvas dirender ke JPEG lalu dibungkus menjadi PDF.
   const ctx = certCanvas.getContext('2d');
   certCanvas.width = data.width;
   certCanvas.height = data.height;
@@ -699,6 +730,7 @@ function createCertificatePdf(jpegBytes, imageWidth, imageHeight) {
 imageInput.addEventListener('change', () => setSelectedFile(imageInput.files[0]));
 document.querySelector('#remove-file').addEventListener('click', clearSelectedFile);
 
+// ALUR 2–8: Event UI memulai proses, memperbarui pengaturan, menyalin hash, dan mengunduh hasil.
 watermarkInput.addEventListener('input', () => {
   charCount.textContent = `${watermarkInput.value.length}/64`;
   updateAction();

@@ -1,3 +1,4 @@
+// ALUR BANDINGKAN: Modul pendukung UI; menerima piksel asli dan hasil untuk menghitung perbedaan.
 const STRIP_ROWS = 256;
 
 function validatePair(rgbaA, rgbaB) {
@@ -22,6 +23,7 @@ function accumulateSse(rgbaA, rgbaB, start, end, sink) {
   return sink;
 }
 
+// ALUR BANDINGKAN 1/3: Akumulasi PSNR per potongan agar perbandingan gambar besar lebih terkendali.
 function createPsnrAccumulator() {
   const sink = { sse: 0, pixels: 0 };
   return {
@@ -64,6 +66,7 @@ function computePsnr(rgbaA, rgbaB) {
   };
 }
 
+// ALUR BANDINGKAN 2/3: Buat peta visual selisih dan persentase piksel yang berubah.
 function buildDiffMap(rgbaA, rgbaB, gain = 10, mode = 'grayscale') {
   validatePair(rgbaA, rgbaB);
   const out = new Uint8Array(rgbaA.length);
@@ -108,6 +111,7 @@ function countChangedPixels(rgbaA, rgbaB, threshold = 6) {
   };
 }
 
+// ALUR SERTIFIKAT: Format hash SHA-256 dan susun data teks yang akan digambar menjadi sertifikat.
 function toHex(buffer) {
   const bytes = new Uint8Array(buffer);
   let hex = '';
@@ -129,6 +133,7 @@ function buildCertificateData({
   dateTime = '',
   note = 'Dokumen ini bukti teknis bahwa gambar memuat watermark tersebut. Ini bukan dokumen hukum dan tidak membuktikan identitas pembuat.',
 } = {}) {
+  // Parameter berasal dari app.js; lines berisi teks sertifikat beserta posisi, gaya, dan warna.
   const confPct = Math.round(confidence * 100);
   const confTier = confidence >= 0.9 ? 'Tinggi' : confidence >= 0.7 ? 'Sedang' : 'Rendah';
   const hashLines = hash.match(/.{1,64}/g) || [''];
@@ -160,6 +165,7 @@ function buildCertificateData({
   return { width: 800, height: 640, lines };
 }
 
+// ALUR BANDINGKAN/SERTIFIKAT: Sediakan fungsi yang sama untuk browser dan pengujian Node.js.
 if (typeof module !== 'undefined') {
   module.exports = {
     computePsnr,

@@ -1,3 +1,4 @@
+// DEPLOY 1/3: Tentukan folder sumber dan folder keluaran dist.
 const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
@@ -5,6 +6,7 @@ const esbuild = require('esbuild');
 const root = __dirname;
 const output = path.join(root, 'dist');
 
+// DEPLOY 2/3: Salin UI, bundel watermark-worker.js beserta watermark.js dan buffer-shim.js ke dist.
 async function build() {
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(output, { recursive: true });
@@ -24,6 +26,7 @@ async function build() {
   });
 }
 
+// DEPLOY 3/3: Jalankan build sebelum server lokal atau deployment Pages.
 build().catch((error) => {
   console.error('Gagal membuat build Cloudflare Pages:', error);
   process.exitCode = 1;

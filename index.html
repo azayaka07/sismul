@@ -1,6 +1,7 @@
   <!doctype html>
 <html lang="id">
   <head>
+    <!-- // ALUR 1: Halaman memuat style.css untuk tampilan, lalu analysis.js dan app.js untuk logika browser. -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f6f7fb">
@@ -12,6 +13,7 @@
   </head>
   <body>
     <div class="app-shell">
+      <!-- // UI: Header dan navigasi halaman. -->
       <header class="topbar">
         <a class="brand" href="#" aria-label="InvisiMark, beranda">
           <span class="brand-mark" aria-hidden="true">
@@ -32,12 +34,14 @@
       </header>
 
       <main>
+        <!-- // UI: Pengantar aplikasi; kontrol pemrosesan ada di workspace berikutnya. -->
         <section class="intro">
           <div class="eyebrow"><span class="eyebrow-line"></span> PERLINDUNGAN GAMBAR DIGITAL</div>
           <h1>Tambahkan jejak.<br><span>Tanpa mengubah tampilan.</span></h1>
           <p>Sisipkan watermark tak kasatmata ke dalam gambar, atau periksa apakah sebuah gambar memiliki watermark.</p>
         </section>
 
+        <!-- // ALUR 1/8: Pengguna memulai di workspace. id elemen di sini dipakai app.js untuk menerima input dan menampilkan hasil. -->
         <section class="workspace" aria-label="Alat watermark gambar">
           <div class="workspace-heading">
             <div class="mode-tabs" role="tablist" aria-label="Mode watermark">
@@ -54,6 +58,7 @@
           </div>
 
           <div class="workspace-grid">
+            <!-- // ALUR 1–2/8: Pilih/letakkan gambar. app.js memvalidasi format dan ukuran, lalu menyimpan berkas dan menampilkan pratinjau. -->
             <section class="upload-column" aria-labelledby="upload-title">
               <div class="section-label">
                 <span class="step-number">01</span>
@@ -93,6 +98,7 @@
               </div>
             </section>
 
+            <!-- // ALUR 3–8/8: app.js mengonversi gambar, memanggil worker, lalu menampilkan hasil deteksi atau menyediakan unduhan. -->
             <section class="settings-column">
               <div class="section-label">
                 <span class="step-number">02</span>
@@ -218,6 +224,7 @@
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
         </section>
 
+        <!-- // UI: Ringkasan petunjuk penggunaan. -->
         <section class="how-it-works" id="cara-kerja">
           <div class="how-heading">
             <span class="eyebrow">SEDERHANA &amp; PRIVAT</span>
@@ -240,6 +247,7 @@
         </section>
       </main>
 
+      <!-- // UI: Footer halaman. -->
       <footer class="footer">
         <a class="brand footer-brand" href="#" aria-label="InvisiMark, kembali ke atas">
           <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5 26 7v7.4c0 6.3-4.1 11.6-10 14.1-5.9-2.5-10-7.8-10-14.1V7l10-3.5Z" stroke="currentColor" stroke-width="2"/><path d="m11.5 16 3 3 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>

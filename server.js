@@ -1,3 +1,4 @@
+// JALUR SERVER (opsional): API Express menggunakan fungsi watermark.js yang sama; UI saat ini memproses lewat Web Worker.
 const express = require('express');
 const path = require('node:path');
 const { WatermarkError, embed, extract } = require('./watermark');
@@ -7,6 +8,7 @@ const PORT = process.env.PORT || 3000;
 
 app.use(express.json({ limit: '28mb' }));
 
+// SERVER 1/3: Sajikan file antarmuka dan endpoint pemeriksaan kesehatan.
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
@@ -31,6 +33,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Watermark API siap digunakan.' });
 });
 
+// SERVER 2/3: Terima Base64 dan parameter, validasi, panggil embed(), lalu kirim JPEG hasil.
 app.post('/api/watermark/embed', (req, res, next) => {
   try {
     const { image, text, strength } = req.body || {};
@@ -58,6 +61,7 @@ app.post('/api/watermark/embed', (req, res, next) => {
   }
 });
 
+// SERVER 3/3: Endpoint deteksi memanggil extract(); middleware mengubah error menjadi respons JSON.
 app.post('/api/watermark/extract', (req, res, next) => {
   try {
     const { image } = req.body || {};
@@ -94,6 +98,7 @@ app.use((error, req, res, next) => {
   });
 });
 
+// SERVER START: Mulai API pada port yang ditentukan.
 app.listen(PORT, () => {
   console.log(`Server berjalan pada port ${PORT}`);
 });
